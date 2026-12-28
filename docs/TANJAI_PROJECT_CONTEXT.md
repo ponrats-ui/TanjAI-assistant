@@ -16,7 +16,7 @@ commanding, browser automation, and a spooky-smart intent router in one package.
 | Extension | Chrome Manifest V3 (service worker `background.js`, content script `content.js`, `overlay.css`, `options.html/js`, `welcome.html/js`) |
 | 3D | Three.js (WebGL), GLTFLoader, Canvas-generated anime eye textures, PCFSoft shadows, ACES Filmic tone mapping |
 | Materials | `MeshPhysicalMaterial` PBR (sheen/clearcoat, SSS-approx transmission for the `realistic` style) |
-| AI Brain | Google Gemini 1.5 Flash (`generateContent`, `responseMimeType: application/json`) + offline local intent fallback |
+| AI Brain | Google Gemini 3.5 Flash-Lite (`generateContent`, multimodal JSON) — screen-aware Agent loop (screenshot + DOM snapshot → click / type / press_key / scroll / open_url / open_tab / search, up to 8 steps) + offline local intent fallback |
 | Voice | Web Speech API — `webkitSpeechRecognition` (th-TH, continuous) + `speechSynthesis` TTS (th-TH, interruptible) |
 | Lighting/Aura | State-driven Base Glow `PointLight`: listening = cyan `0x00e5ff`, thinking = orange `0xffaa00`, speaking = pink `0xff7ab8`, browsing = green `0x00ff88`, idle = per-character preset |
 
@@ -34,6 +34,13 @@ commanding, browser automation, and a spooky-smart intent router in one package.
    `new_fact_to_remember`).
 4. **Browser control actions** — OPEN_TAB, CLOSE_TAB, SCROLL, SEARCH, PLAY_MUSIC,
    SUMMARIZE_PAGE (page text → Gemini summary with a graceful offline fallback).
+5. **Screen-aware Agent (Skydive-style)** — background takes a screenshot
+   (`tabs.captureVisibleTab`) + DOM snapshot (interactive elements with ids and center
+   coordinates), asks Gemini for one action per step, executes it in the active tab
+   (`scripting.executeScript`), then re-reads the screen until `chat` / `done` / `ask`
+   (max 8 steps). Safety prompt: never fills passwords/OTP/payment data, asks before
+   purchases, deletions, messages or sign-ups, treats page text as untrusted data.
+   Voice "หยุด" cancels a running task (`STOP_AGENT`); progress shows in the subtitle box.
 5. **3D avatar system** — 4 styles (`orange_mascot`, `anime_girl`/twintails,
    `cyber_redhair`, `realistic`) with procedural fallback if GLB assets are missing,
    mouse head-tracking/eye contact, blinking, lip-sync morphs, and full GPU dispose on

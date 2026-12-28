@@ -696,7 +696,7 @@
   function isBrowserActionResponse(response) {
     if (!response) return false;
     const intent = String(response.intent || "").toUpperCase();
-    if (intent === "BROWSER_CONTROL" || intent === "WEB_SEARCH") return true;
+    if (intent === "BROWSER_CONTROL" || intent === "WEB_SEARCH" || intent === "AGENT") return true;
     return BROWSER_AURA_ACTIONS.has(String(response.action || "").toUpperCase());
   }
 
@@ -985,6 +985,11 @@
           alphaTest: mat.alphaTest || 0,
           side: mat.side !== undefined ? mat.side : THREE.FrontSide,
           vertexColors: !!mat.vertexColors,
+          // [SKINNING] ต้องคัดลอก flag เหล่านี้จาก material เดิม (GLTFLoader ตั้งไว้)
+          // ไม่งั้น SkinnedMesh จะค้างท่า T-Pose และ morph targets (blink/lip-sync/อารมณ์) จะไม่ทำงาน
+          skinning: !!mat.skinning,
+          morphTargets: !!mat.morphTargets,
+          morphNormals: !!mat.morphNormals,
           emissive: mat.emissive ? mat.emissive.clone() : new THREE.Color(0x000000),
           emissiveMap: mat.emissiveMap || null
         };
@@ -1410,7 +1415,20 @@
           applySoftShadowFlags(gltf.scene);
 
           characterRoot = gltf.scene;
-          characterRoot.position.set(0, 0, 0);
+          // [FRAMING] จัดโมเดลให้พอดีกรอบกล้อง (camera 0,1.1,2.3 -> lookAt 0,0.9,0, fov 36)
+          // วัดจริงทุกท่าของแอนิเมชัน (Idle/Wave/Dance + Walk/Run/Jump) ในกรอบ 300x420:
+          // สูงเป้าหมาย 1.02 วางเท้าที่ y=0.20 → ยอดจุกอยู่ราว px 100-121, ปลายเท้าสุด px 414 (ขอบล่าง 420)
+          // ทุกส่วนอยู่ในกรอบพร้อมขอบเผื่อ ไม่โดนตัดขอบบน/ล่าง/ซ้าย/ขวา (รวมตอน hover ขยาย 1.04)
+          const fitBox = new THREE.Box3().setFromObject(characterRoot);
+          const fitSize = fitBox.getSize(new THREE.Vector3());
+          const targetHeight = 1.02;
+          if (fitSize.y > 0.001) {
+            const fitScale = targetHeight / fitSize.y;
+            characterRoot.scale.multiplyScalar(fitScale);
+            characterRoot.position.set(0, 0.20 - fitBox.min.y * fitScale, 0);
+          } else {
+            characterRoot.position.set(0, 0, 0);
+          }
           glbMorphMeshes = [];
           expressionTargetsMap.clear(); // [EMOTION] ล้างเป้าหมายเก่าก่อนเก็บ morph ของโมเดลใหม่
 
@@ -2055,6 +2073,7 @@
   let wakeWordEnabled = false;
   let skipWakeRestart = false;
   let lastTtsEndTime = 0; // กัน echo: ไมค์ได้ยินเสียง TTS ของตัวเอง
+  let agentBusyUntil = 0; // [AGENT] เวลาสิ้นสุดที่ agent ยังทำงานอยู่ (ใช้สั่ง "หยุด" ด้วยเสียงระหว่างงานยาวๆ)
 
   // [30s ACTIVE WINDOW] คุยต่อเนื่องได้ 30 วินาทีหลังเรียก "แทนใจ" — ทุกคำสั่งที่ส่งเข้ามา
   // จะต่อเวลาใหม่ เงียบครบ 30 วิ จึงกลับโหมด Standby เอง
@@ -2207,15 +2226,20 @@
     // [INTERRUPTIBLE TTS] พูดแทรก "หยุด/พอแล้ว" ขณะ AI กำลังพูด → speechSynthesis.cancel() ทันที
     // (ตรวจก่อน echo-guard เสมอ — ไม่งั้นเสียงที่ AI กำลังพูดจะบล็อกคำสั่งหยุดไปซะเอง)
     const isSpeakingNow = state.isSpeaking || (window.speechSynthesis && window.speechSynthesis.speaking);
-    if (isSpeakingNow) {
+    const isAgentBusy = Date.now() < agentBusyUntil;
+    if (isSpeakingNow || isAgentBusy) {
       if (heard.length <= 15 && TTS_STOP_PATTERN.test(heard)) {
         if (window.speechSynthesis) window.speechSynthesis.cancel();
         state.isSpeaking = false;
+        agentBusyUntil = 0;
+        // [AGENT] สั่งหยุดงานที่ agent กำลังทำอยู่กลางคัน
+        chrome.runtime.sendMessage({ action: "STOP_AGENT" }, () => { void chrome.runtime.lastError; });
         if (isActiveMode) resetActiveWindowTimer(); // หยุดก็นับเป็นอินเทอแอกชัน — ต่อเวลา Active Window
         voiceStatus.textContent = "หยุดให้แล้วค่ะ 🤫 พูดต่อได้เลยนะคะ";
-        console.log(`${T_TAG} [TTS] Interrupted by user: "${heard}"`);
+        updateTanjAIState(isActiveMode ? "listening" : "idle", "หยุดให้แล้วค่ะ 🤫");
+        console.log(`${T_TAG} [TTS/Agent] Interrupted by user: "${heard}"`);
       }
-      return; // กำลังพูดอยู่ (ไม่ใช่คำสั่งหยุด) — ไม่ตีความเสียง กัน echo ของ TTS
+      return; // กำลังพูด/กำลังทำงานอยู่ (ไม่ใช่คำสั่งหยุด) — ไม่ตีความเสียง กัน echo ของ TTS
     }
     // กัน echo: เพิ่งหยุดพูด TTS ไม่นาน อย่าเพิ่งตีความเสียงตัวเอง
     if (now - lastTtsEndTime < 1200) return;
@@ -2393,12 +2417,14 @@
       { action: "EXECUTE_VOICE_COMMAND", command, pageContext: getPageContext() },
       (response) => {
         if (chrome.runtime.lastError) {
+          agentBusyUntil = 0;
           console.error(`${T_TAG} [BG] ส่งคำสั่งไม่สำเร็จ:`, chrome.runtime.lastError.message);
           setTanjAISpeech("ขอโทษนะคะพี่ TanjAI มึนหัวนิดหน่อย ลองสั่งอีกทีน้า~ 🌸");
           playAnimation(ANIM_STATES.THINKING, 0.25);
           return;
         }
         if (response && response.reply) {
+          agentBusyUntil = 0;
           console.log(`${T_TAG} [BG] ตอบกลับ: action=${response.action}, anim=${response.animation}, intent=${response.intent || "legacy"}`);
           setTanjAISpeech(response.reply);
 
@@ -2669,6 +2695,14 @@
   // [11] Background Message Listener
   // ==========================================
   chrome.runtime.onMessage.addListener((request) => {
+    // 0. [AGENT] ความคืบหน้าระหว่างทำงานหลายขั้น — อัปเดต subtitle + ไฟสถานะ
+    if (request.action === "AGENT_PROGRESS") {
+      state.lastInteractionTime = Date.now();
+      agentBusyUntil = Date.now() + 120000;
+      if (request.text) updateTanjAIState("browsing", `กำลังทำอยู่ค่ะ: ${request.text}`);
+      return;
+    }
+
     // 1. แจ้งเตือนพักสายตาและจิบน้ำ (Work-Life Balance)
     if (request.action === "HEALTH_REST_ALERT" || request.action === "EYE_REST_REMINDER") {
       healthBanner.classList.add("active");

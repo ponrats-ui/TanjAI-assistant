@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "TanjAI - 3D Virtual AI Companion",
   "short_name": "TanjAI",
-  "version": "1.0.0",
-  "description": "น้องแทนใจ (TanjAI) - 3D Virtual AI Girl & Productivity Companion บนเบราว์เซอร์ พร้อมระบบสบตามองตามเมาส์ และสั่งการด้วยเสียงภาษาไทย",
+  "version": "1.1.0",
+  "description": "น้องแทนใจ (TanjAI) - 3D Virtual AI Girl & Productivity Companion บนเบราว์เซอร์ พร้อม AI Agent ที่มองเห็นหน้าจอและสั่งการด้วยเสียงภาษาไทย",
   "permissions": [
     "activeTab",
     "tabs",
@@ -11,6 +11,9 @@
     "storage",
     "alarms",
     "offscreen"
+  ],
+  "host_permissions": [
+    "<all_urls>"
   ],
   "background": {
     "service_worker": "background.js",
