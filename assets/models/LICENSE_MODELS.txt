@@ -1,0 +1,11 @@
+TanjAI temporary avatar — free CC0 model
+=========================================
+File     : tanjai_prototype.glb (renamed, texture recolored: hair deep orange, eyebrows dark brown)
+Source   : https://mint.gg/free-vrm-3d-models  (avatar "Girl with pink hair", GLB with motions)
+Origin   : "100Avatars" by Polygonal Mind (https://polygonalmind.com)
+Motions  : Mesh2Motion (CC0)
+Licence  : CC0 1.0 Universal (public domain) — free for personal, commercial, edit, redistribution, no credit required
+Contents : rigged humanoid (Head/Neck bones), blendshapes Blink_L/Blink_R, angry, sorrow, happy, joy, mouth_a/i/u/e/o,
+           animation clips: Idle, Walk, Run, Wave, Jump, Dance
+
+Replace this file with the final Blender-made TanjAI GLB later (keep the name tanjai_prototype.glb).
